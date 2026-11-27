@@ -16,7 +16,7 @@ list.files(path)
 fnFs <- sort(list.files(path, pattern="_1.fastq", full.names = TRUE)) # liste les fichiers forward
 fnRs <- sort(list.files(path, pattern="_2.fastq", full.names = TRUE))
 # liste les fichiers reverse 
-sample.names <- sapply(strsplit(basename(fnFs), "_"), `[`, 1)# On recuper le nom de chaque échantillons avant le _
+sample.names <- sapply(strsplit(basename(fnFs), "_"), `[`, 1)# On recuper le nom de chaque échantillons avant le _.
 ```
 
 ```{r}
