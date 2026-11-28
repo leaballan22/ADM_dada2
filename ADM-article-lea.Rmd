@@ -14,81 +14,124 @@ list.files(path)
 ```{r}
 
 fnFs <- sort(list.files(path, pattern="_1.fastq", full.names = TRUE)) # liste les fichiers forward
-fnRs <- sort(list.files(path, pattern="_2.fastq", full.names = TRUE))
+fnRs <- sort(list.files(path, pattern="_2.fastq", full.names = TRUE)) # liste les fichiers reverse
 # liste les fichiers reverse 
 sample.names <- sapply(strsplit(basename(fnFs), "_"), `[`, 1)# On recuper le nom de chaque échantillons avant le _.
 ```
 
 ```{r}
+# Graphique de la qualité des premiers fichiers forward, calcule le score de qualité pour chaque position des lectures. Permet de determiner ou couper les brins. 
 plotQualityProfile(fnFs[1:2])
 ```
+Pour les forward la qualité reste haute presque tout la lecture. La fin présente une chute de qualité de la lecture vers le cycle 240. De plus la ligne rouge informe que la lecture s'arrete vers 230-240 eme cycles, il faut donc couper vers le 240 eme cycles pour les forward. Cette ligne informe aussi de la qualité des reads soit qu'il font tous une longeur similaire pouvant en deduire que aucune coupure a été réalisé. 
 
 ```{r}
-plotQualityProfile(fnRs[1:2])
+plotQualityProfile(fnRs[1:2]) # C'est le meme graphique cette fois ci pour les reverses. 
 ```
+Les cycles de reverse sont de moins bonnes qualité. Le premier est de bon qualité contrairement au deuxieme qui baisse en qualité au alentour du 150 eme cycles. De plus la qualité devient base au alentour de 200 pour la deuxieme séquence. Cette coupure peut etre revu si le reverse et le forward ne ce chevauche pas. Mais il serait preferables de couper a 200. 
+
+
+
 
 ```{r}
-# Place filtered files in filtered/ subdirectory
+# On construit les chemins des fichiers filtrés que la fonction filterAndTrim va créer. Ils vont etre rangés dans un dossier appelé filtered. file.path va assembler le chemin du dossier avec le dossier filtered . paste0 crée le nom du fichier avec le nom des échantillons et le nom _F_filt.fastq.gz
+
 filtFs <- file.path(path, "filtered", paste0(sample.names, "_F_filt.fastq.gz"))
-filtRs <- file.path(path, "filtered", paste0(sample.names, "_R_filt.fastq.gz"))
-names(filtFs) <- sample.names
-names(filtRs) <- sample.names
+filtRs <- file.path(path, "filtered", paste0(sample.names, "_R_filt.fastq.gz")) # # C'est la même chose pour les reverse mais cette fois ci avec le nom_R_filt.fastq.gz 
+names(filtFs) <- sample.names # Replace les elements du vecteur par les nouveaux noms des échantillons. 
+names(filtRs) <- sample.names # Pareil pour les reverses
 ```
 
+Cette commande prépare les chemins ou la fonction filterAndTrim va ajouter les fichiers qui sont nettoyés. 
+
 ```{r}
-out <- filterAndTrim(fnFs, filtFs, fnRs, filtRs, truncLen=c(250,200),
+out <- filterAndTrim(fnFs, filtFs, fnRs, filtRs, truncLen=c(240,200),
               maxN=0, maxEE=c(2,2), truncQ=2, rm.phix=TRUE,
               compress=TRUE, multithread=FALSE) # On Windows set multithread=FALSE (only needed for filterAndTrim)
 head(out)
 ```
+Les résultats issus du séquencages de la régions V4-V5 de ARN 16S, de 410 pb, sur une platforme illumina NovaSeq en 2 fois 250 paire de bases. Les séquences sont filtré et tronquées grace a filterAndTrim. Les lectures des sequences forward sont coupés a 240 pb et les reverses sont coupées a la 200 pb. Cette taille de coupure permet de couvrir la totaliter de de la reégions V4-V5 de 400 pb. Toutes les sequences contenant des bases ( ambigues) et conetant plus de 2 erreurs attendu sont retirer permettant de supprimer les phages. 
+
+Les lectures brut varient de 113 384 a 352 170, apres filtrages les lectures des échantillons varie de 45 321 a 145 675. Il y a donc une conservation d'environs 41 % des lectures. 
+
+Il y a donc une perte tres importante mais reste homogene entre les échantillons. Les lectures sont par pair soit si un des reverses ou des forwards, les deux sont retirés. La qualité des sequences reverses en fin de cycles est souvent de moins bonne qualité il y a donc plus d'élimination du au score de qualité. Allonger la troncature, par 230 pb augmente la perte baissant ainsi la qualité. Il reste donc seulement 30 pb de chevauchement ne permerttant pas de diminuer la taille des séquences. 
 
 ```{r}
+# Erreurs de séquenceur pour les reads forward car le séquenceur fait des erreurs (comme remplacer un A par un C), dada2 doit connaitre la fréquence d'erreur pour ne pas les confondres avec des variants biologiques. Estimation du taux d'erreur.
 errF <- learnErrors(filtFs, multithread=TRUE)
 ```
+497 612 lectures issus de 6 échantillons permet apprendre le taux erreur du séquenceur representant 119 426 880 bases. Cela permet de séparer les vraies séquences des erreurs de séquencage. 
+
+
 
 ```{r}
 errR <- learnErrors(filtRs, multithread=TRUE)
 ```
 
-```{r}
-plotErrors(errF, nominalQ=TRUE)
-```
-```{r}
-dadaFs <- dada(filtFs, err=errF, multithread=TRUE) 
-```
+658 968 lectures issus de 7 échantillons permet d'apprendre le taux erreur du séquenceur representant 131 793 600 bases. 
 
 ```{r}
-dadaRs <- dada(filtRs, err=errR, multithread=TRUE)
+plotErrors(errF, nominalQ=TRUE) # Affiche les graphiques des taux d'erreur appris précédemment en fonction du type de substitution par exemple un A remplacé par un G. nominalQ=TRUE permet d'ajouter une ligne rouge sur les graphiques qui montre les erreurs attendues d'apres les scores de qualité calculés précédemment. 
+
 ```
+Le graphique montre estimation calculer par DADA2 du taux d'erreur representer par les courbes noire. Il est observer que lorsque la qualité augmenter le taux d'erreur diminue. Les courbes rouge representent les taux théoriques calculer. 
+
+On observe uen baisse puis une remonter de la courbe des autour du score de qualité entre 30 et 35. Le modele n'est pas parfait mais acceptable. 
+
+```{r}
+dadaFs <- dada(filtFs, err=errF, multithread=TRUE) 
+# Permet de corriger les erreurs de séquencage pour le forward et de déduire les vraies séquences grâce aux ASV. Les reads identiques sont regroupés, puis le modele d'erreur errF permet de tester si une séquence rare (potentiellement erronée) résulte d'une erreur de séquencage. Si oui alors la séquence est fusionnée avec elle, sinon alors c'est une vraie variante. err=errF représent le modele d'erreur utilisé précédemment. 
+```
+
+Le nombre de lecture varie largement selon les échantillons qui peut etre expliquer par la diversité des sédiments et les conditions environnementales.
+Dans les échantillons on retrouvre beaucoup de lectures similaire avec des sequences unique qui varient elle aussi selon les lectures et les échantillons. Par exemple echantillons 42 presente 145 079 lectures avec 41 082 séquences uniques.
+
+```{r}
+dadaRs <- dada(filtRs, err=errR, multithread=TRUE) # dada2 pour les reverse comme pour les forward
+```
+
+Le nombre de lectures varie selon les échantillons s'expliquant par la diversité des sédiments et les conditions environnementales. On retrouve quelque lectures identiques et le nombre de séquences uniques varient. Par exemple l'échantillons 37 present 130 634 lectures contenant 17 718 sequences uniques. 
+( je comprend pas pourquoi chiffre diff) 
 
 ```{r}
 dadaFs[[1]]
 ```
+
+Pour échantillon 1 le logiciel DADA2 a identifier donc 875 séquences a partir des 44 553 séquences uniques. Donc le reste donc des seéquences unique qui sont corriger par dada2 qui etait surment des erreurs de séquencages. 
 
 ```{r}
 mergers <- mergePairs(dadaFs, filtFs, dadaRs, filtRs, verbose=TRUE)
 # Inspect the merger data.frame from the first sample
 head(mergers[[1]])
 ```
+Grace a la fonction mergePairs les lectures des forward et des reverses ont été collées. Toute les premiere séquences de l'échantillons 1 se chevauche bien sur 36 bases et sont identiques avec 0 nmismatch. 
+
 
 ```{r}
 seqtab <- makeSequenceTable(mergers)
 dim(seqtab)
 ```
 
+La fonction makeSequenceTable permet de réaliser un tableau des séquences, il contient 47 échantillons avec 100 567 variant de séquences différents. Ce nombre est imporatant pouvant etre expliquer par une grande diversité des microorganismes ou par des chimeres. 
 ```{r}
 # Inspect distribution of sequence lengths
 table(nchar(getSequences(seqtab)))
 ```
+
+Cet tableau permet obtenir la distribution des longueurs des séquences, de 250 a 438 bases. Il y a une plus grandes distribution de 406-414 bases correspondant bien a la taille de la régions V4-V5 de ARN 16S. Les seéquences plus courtes pourrait provenir d'artefacte et pourront etre éliminer. 
 
 ```{r}
 seqtab.nochim <- removeBimeraDenovo(seqtab, method="consensus", multithread=TRUE, verbose=TRUE)
 dim(seqtab.nochim)
 ```
 
+La fonction removeBimeraDenovo permet de retirer les chimeres, ce sont des séquences artificielle pouvant etre former par erreur durant la PCR avec deux séquences différentes. Grace a cette fonction il est obtenu 23 850 variant de séquences comparer a 100 567 avant traitement. 
+
 ```{r}
 sum(seqtab.nochim)/sum(seqtab)
 ```
+
+Apres le retrait des chimeres, 72,5% des lectures sont conservées, soit 27,5 % etait des chimeres. Lors de la PCR 30 cycles on été réaliser cela peu potentiellement favoriser leurs formation. 
 
 ```{r}
 getN <- function(x) sum(getUniques(x))
@@ -98,6 +141,8 @@ colnames(track) <- c("input", "filtered", "denoisedF", "denoisedR", "merged", "n
 rownames(track) <- sample.names
 head(track)
 ```
+
+je me suis arreter la !!
 
 ```{r}
 taxa <- assignTaxonomy(seqtab.nochim, "~/ADM_dada2/silva_nr99_v138.2_toGenus_trainset.fa.gz", multithread=TRUE, tryRC=TRUE)
@@ -222,6 +267,13 @@ plot_bar(ps.top20.bact, x="Depth", fill="Class") +
   facet_wrap(~Temperature, scales="free_x") + ggtitle("Bacteria")
 ```
 
+```{r}
+plot_bar(ps.top20.arch, x = "Depth", fill = "Family") +
+  geom_bar(aes(color = Family, fill = Family), stat = "identity", position = "stack") +
+  facet_wrap(~Temperature, scales = "free_x") +
+  ggtitle("Archaea") +
+  ylab("Abondance relative")
+```
 
 
 
