@@ -112,7 +112,7 @@ seqtab <- makeSequenceTable(mergers)
 dim(seqtab)
 ```
 
-La fonction makeSequenceTable permet de réaliser un tableau des séquences, il contient 47 échantillons avec 100 567 variant de séquences différents. Ce nombre est imporatant pouvant etre expliquer par une grande diversité des microorganismes ou par des chimeres. 
+La fonction makeSequenceTable permet de réaliser un tableau des séquences, il contient 47 échantillons avec 125 277 variant de séquences différents. Ce nombre est imporatant pouvant etre expliquer par une grande diversité des microorganismes ou par des chimeres. 
 ```{r}
 # Inspect distribution of sequence lengths
 table(nchar(getSequences(seqtab)))
@@ -142,22 +142,30 @@ rownames(track) <- sample.names
 head(track)
 ```
 
-je me suis arreter la !!
+Ce tableau permet de faire un suivie sue le nombre de lectures conserver a chaque étapes du pipeline pour les 6 premiers échantillons. Par exemple pour échatillons 1 70 525 sur 352 170. La plus grosse perte provient de du filtrage alors que le débruitage quand a lui ne retire presque rien. 
+
+Le retrait des chimeres cause une perte importante aussi, avec le retrait des lectures fusionnées ont été éliminées. Les chimeres sont des séquences artificielle former penadant la PCR. 
+
+
+Une fois les chiemeres retirer, il ets important de chercher a determiner quels micro-organisme est assigner au séquences (ASV). Pour ceci, chaque séquences sont comparer a une base de données de référence, SILVA, qui contient des séquences ARN 16S des archées et bactéries, dont les nom sont connue. Chaque ASV recoit ainsi une classsification. Cette étapes est nécessaire adin de décrir quels groupes de microorganisme sont présents dans les sédiments du bassin Guaymas.
 
 ```{r}
 taxa <- assignTaxonomy(seqtab.nochim, "~/ADM_dada2/silva_nr99_v138.2_toGenus_trainset.fa.gz", multithread=TRUE, tryRC=TRUE)
 ```
 
+Les ASV sont classées avec la fonction assignTaxonomy de DADA2 grace a la base référence SILVA.
+
 ```{r}
 taxa <- addSpecies(taxa, "~/ADM_dada2/silva_v138.2_assignSpecies.fa.gz")
 ```
 
+La classification obtenue s'arrete au genre, objectif est de determiner l'especes. La fonction addSpecies ajoute les especes de la base de référence. 
 ```{r}
 taxa.print <- taxa # Removing sequence rownames for display only
 rownames(taxa.print) <- NULL
 head(taxa.print)
 ```
-
+Les premieres ASV appartiennent toutes au bactéries 
 ```{r}
 rownames(seqtab.nochim)
 ```
