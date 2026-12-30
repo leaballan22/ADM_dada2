@@ -2,44 +2,61 @@
 title: "R Notebook"
 output: github_document
 ---
+#Léa Ballan
+
+## Introduction 
+Cette analyse porte sur les séquences V4-V5 de ARNr 16S issues des sédiments hydrothermaux du bassin  de Guaymas, dans le golfe de la Californie (Su et al., 2023). Les données proviennent d'un séquencage de 4 carottes prélevées en 2009 lors de la campagne AT15-56 grace au submersible Alvin. 
+Grace a un fort gradient de température dans les sédiments cela en fait un milieu favorables afin d'étudier les communautés microbiennes et comment elles s'y répartissent. Les séquences brutes ont été téléchargées depuis l'European Nucleotide Archive (ENA) avec le projet nommé PRJNA843850. Les régions V4-V5 ont été amplifiées et séquencées sur Illumina NovaSeq en paire-end de 2* 250 pb. 
+
+Pour cela, les lectures brutes sont traitées avec au package DADA2 afin d'obtenir les variants de séquences, ASV, un filtrage puis une correction des erreurs de séquencages, la fusion des paires de lectures et l'élimination des chimères. La base de données SILVA 138 permet de classer les ASV grace a leur taxonomie. Cela permet de décrire la composition des communautés des bactéries et d'archées présentes dans les sédiments.
+
+Cette méthode permet de vérifier si nos résultats correspondent aux groupes dominants décrits dans l'article, notamment les Bathyarchaeia, les ANME et les Desulfobacterota. L'objectif est de déterminer si les fonctions des communautés changent selon la disponibilité des nutriments et la température du milieu.
+
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, cache = TRUE, cache.lazy = FALSE)
+
+```
+
 ```{r}
 library(dada2); packageVersion("dada2")
 ```
 
+
 ```{r}
-path <- "~/ADM_dada2/data" # CHANGE ME to the directory containing the fastq files after unzipping.
-list.files(path)
+# C'est le dossier contenant les fichiers fastq téléchargés depuis l'ENA. 
+path <- "~/ADM_dada2/data" 
+list.files(path) # Permet de lister les fichiers du dossier pour vérifier le nombre de lecture forward et de reverse. Cette ligne permet aussi de verifier si chaque échantillon est bien présent. 
 ```
+On retrouve donc bien 94 fichiers ce qui correspond bien au nombre total de forward et de reverse. Cela correspond a 47 séquences en paired-end. 
 
 ```{r}
 
 fnFs <- sort(list.files(path, pattern="_1.fastq", full.names = TRUE)) # liste les fichiers forward
 fnRs <- sort(list.files(path, pattern="_2.fastq", full.names = TRUE)) # liste les fichiers reverse
 # liste les fichiers reverse 
-sample.names <- sapply(strsplit(basename(fnFs), "_"), `[`, 1)# On recuper le nom de chaque échantillons avant le _.
+sample.names <- sapply(strsplit(basename(fnFs), "_"), `[`, 1)# On récupère le nom de chaque échantillon avant le _.
 ```
 
-```{r}
-# Graphique de la qualité des premiers fichiers forward, calcule le score de qualité pour chaque position des lectures. Permet de determiner ou couper les brins. 
-plotQualityProfile(fnFs[1:2])
-```
+
 Pour les forward la qualité reste haute presque tout la lecture. La fin présente une chute de qualité de la lecture vers le cycle 240. De plus la ligne rouge informe que la lecture s'arrete vers 230-240 eme cycles, il faut donc couper vers le 240 eme cycles pour les forward. Cette ligne informe aussi de la qualité des reads soit qu'il font tous une longeur similaire pouvant en deduire que aucune coupure a été réalisé. 
 
 ```{r}
 plotQualityProfile(fnRs[1:2]) # C'est le meme graphique cette fois ci pour les reverses. 
 ```
-Les cycles de reverse sont de moins bonnes qualité. Le premier est de bon qualité contrairement au deuxieme qui baisse en qualité au alentour du 150 eme cycles. De plus la qualité devient base au alentour de 200 pour la deuxieme séquence. Cette coupure peut etre revu si le reverse et le forward ne ce chevauche pas. Mais il serait preferables de couper a 200. 
+Les cycles de reverse sont de moins bonne qualité. Le premier est de bonne qualité, contrairement au deuxieme qui baisse en qualité autour  du 150 eme cycles. De plus la qualité devient basse autour de 200 pour la deuxième séquence. Cette coupure peut etre revue si le reverse et le forward ne se chevauchent pas. Mais il serait préférable de couper à 200. 
 
 
 
 
 ```{r}
-# On construit les chemins des fichiers filtrés que la fonction filterAndTrim va créer. Ils vont etre rangés dans un dossier appelé filtered. file.path va assembler le chemin du dossier avec le dossier filtered . paste0 crée le nom du fichier avec le nom des échantillons et le nom _F_filt.fastq.gz
+# On construit les chemins des fichiers filtrés que la fonction filterAndTrim va créer. Ils vont etre rangés dans un dossier appelé filtered. file.path assemble le chemin du dossier de travail avec le dossier filtered. paste0 crée le nom du fichier en combinant le nom de l'échantillon et le suffixe. 
 
 filtFs <- file.path(path, "filtered", paste0(sample.names, "_F_filt.fastq.gz"))
-filtRs <- file.path(path, "filtered", paste0(sample.names, "_R_filt.fastq.gz")) # # C'est la même chose pour les reverse mais cette fois ci avec le nom_R_filt.fastq.gz 
-names(filtFs) <- sample.names # Replace les elements du vecteur par les nouveaux noms des échantillons. 
-names(filtRs) <- sample.names # Pareil pour les reverses
+filtRs <- file.path(path, "filtered", paste0(sample.names, "_R_filt.fastq.gz")) # C'est la même chose pour les reverse mais cette fois avec le nom_R_filt.fastq.gz 
+names(filtFs) <- sample.names # Remplace les élements du vecteur par les nouveaux noms des échantillons. 
+names(filtRs) <- sample.names # Pareil pour les reverses.
 ```
 
 Cette commande prépare les chemins ou la fonction filterAndTrim va ajouter les fichiers qui sont nettoyés. 
@@ -47,20 +64,20 @@ Cette commande prépare les chemins ou la fonction filterAndTrim va ajouter les 
 ```{r}
 out <- filterAndTrim(fnFs, filtFs, fnRs, filtRs, truncLen=c(240,200),
               maxN=0, maxEE=c(2,2), truncQ=2, rm.phix=TRUE,
-              compress=TRUE, multithread=FALSE) # On Windows set multithread=FALSE (only needed for filterAndTrim)
+              compress=TRUE, multithread=FALSE) 
 head(out)
 ```
-Les résultats issus du séquencages de la régions V4-V5 de ARN 16S, de 410 pb, sur une platforme illumina NovaSeq en 2 fois 250 paire de bases. Les séquences sont filtré et tronquées grace a filterAndTrim. Les lectures des sequences forward sont coupés a 240 pb et les reverses sont coupées a la 200 pb. Cette taille de coupure permet de couvrir la totaliter de de la reégions V4-V5 de 400 pb. Toutes les sequences contenant des bases ( ambigues) et conetant plus de 2 erreurs attendu sont retirer permettant de supprimer les phages. 
+Les résultats sont issus du séquencage de la régions V4-V5 de ARN 16S, de 410 pb, sur une plateforme Illumina NovaSeq en 2* 250 paires de bases. Les séquences sont filtrées et tronquées grace à filterAndTrim. Les lectures forward sont coupées à 240 pb et les reverses à la 200 pb. Cette taille de coupure permet de couvrir la totalité de de la régions V4-V5 de 410 pb. Toutes les séquences contenant des bases ambigues ou plus de 2 erreurs attendues sont retirées ce qui permet aussi de supprimer les phages. 
 
-Les lectures brut varient de 113 384 a 352 170, apres filtrages les lectures des échantillons varie de 45 321 a 145 675. Il y a donc une conservation d'environs 41 % des lectures. 
+Les lectures brut varient de 113 384 a 352 170. Apres le filtrages le nombre de lecture par échantillons varie de 45 321 a 145 675. Il y a une conservation d'environs 41 % des lectures. 
 
-Il y a donc une perte tres importante mais reste homogene entre les échantillons. Les lectures sont par pair soit si un des reverses ou des forwards, les deux sont retirés. La qualité des sequences reverses en fin de cycles est souvent de moins bonne qualité il y a donc plus d'élimination du au score de qualité. Allonger la troncature, par 230 pb augmente la perte baissant ainsi la qualité. Il reste donc seulement 30 pb de chevauchement ne permerttant pas de diminuer la taille des séquences. 
+Il y a donc une perte tres importante mais elle reste homogène entre les échantillons. Les lectures vont par paires soit si un des reverses ou des forwards, les deux sont retirés. La qualité des séquences reverses en fin de cycle est souvent de moins bonne, il y a donc plus d'élimination due au score de qualité. Allonger la troncature a 230 pb augmente la perte car on garde des bases de mauvaise qualité. Il ne reste donc seulement 30 pb de chevauchement ne permet donc pas de raccourcir davantage les lectures.
 
 ```{r}
-# Erreurs de séquenceur pour les reads forward car le séquenceur fait des erreurs (comme remplacer un A par un C), dada2 doit connaitre la fréquence d'erreur pour ne pas les confondres avec des variants biologiques. Estimation du taux d'erreur.
+# Erreurs de séquenceur pour les reads forward car le séquenceur fait des erreurs (comme remplacer un A par un C), DADA2 doit connaitre la fréquence d'erreur pour ne pas les confondres avec des variants biologiques. Estimation du taux d'erreur.
 errF <- learnErrors(filtFs, multithread=TRUE)
 ```
-497 612 lectures issus de 6 échantillons permet apprendre le taux erreur du séquenceur representant 119 426 880 bases. Cela permet de séparer les vraies séquences des erreurs de séquencage. 
+497 612 lectures issues de 6 échantillons permettent d'apprendre le taux d'erreur du séquenceur représentant 119 426 880 bases. Cela permet de séparer les vraies séquences des erreurs de séquencage. 
 
 
 
@@ -68,104 +85,110 @@ errF <- learnErrors(filtFs, multithread=TRUE)
 errR <- learnErrors(filtRs, multithread=TRUE)
 ```
 
-658 968 lectures issus de 7 échantillons permet d'apprendre le taux erreur du séquenceur representant 131 793 600 bases. 
+658 968 lectures issues de 7 échantillons permettent d'apprendre le taux d'erreur du séquenceur représentant 131 793 600 bases. 
 
 ```{r}
 plotErrors(errF, nominalQ=TRUE) # Affiche les graphiques des taux d'erreur appris précédemment en fonction du type de substitution par exemple un A remplacé par un G. nominalQ=TRUE permet d'ajouter une ligne rouge sur les graphiques qui montre les erreurs attendues d'apres les scores de qualité calculés précédemment. 
 
 ```
-Le graphique montre estimation calculer par DADA2 du taux d'erreur representer par les courbes noire. Il est observer que lorsque la qualité augmenter le taux d'erreur diminue. Les courbes rouge representent les taux théoriques calculer. 
+Le graphique présente les taux d'erreur de séquencage pour chaque type de substitution c'est à dire si un adénine est replacée par une guanine. Si A2C alors un A a été lu comme un C cela permet d'obtenir un score de qualité des bases. Les points gris representés sur le graphique correspondent au taux d'erreur observés et la courbe rouge est estimée par DADA2 alors que la courbe noire représentée par chaque score de qualité associé au taux d'erreur théorique. Plus la qualité augmente plus le taux erreur se retrouve diminué. Les points gris suivent en majeure partie la courbe noire ce qui indique que le modèle décrit correctement les données. 
 
-On observe uen baisse puis une remonter de la courbe des autour du score de qualité entre 30 et 35. Le modele n'est pas parfait mais acceptable. 
+La courbe estimée, rouge, reste au dessus de la noire pour les score élevés puis entre le score de 30 à 40 présente une baisse suivie d'une remontée. C'est une anomalie expliquée par NovaSeq, qui perturbe la valeur de la qualité. Les cases vides sont quand à elle normales puisqu'elles représentent les bases lues correctement avec aucun remplacement. 
+
 
 ```{r}
 dadaFs <- dada(filtFs, err=errF, multithread=TRUE) 
-# Permet de corriger les erreurs de séquencage pour le forward et de déduire les vraies séquences grâce aux ASV. Les reads identiques sont regroupés, puis le modele d'erreur errF permet de tester si une séquence rare (potentiellement erronée) résulte d'une erreur de séquencage. Si oui alors la séquence est fusionnée avec elle, sinon alors c'est une vraie variante. err=errF représent le modele d'erreur utilisé précédemment. 
+# Permet de corriger les erreurs de séquencage pour le forward et de déduire les vraies séquences grâce aux ASV. Les reads identiques sont regroupés, puis le modèle d'erreur errF permet de tester si une séquence rare (potentiellement erronée) résulte d'une erreur de séquencage. Si oui alors la séquence est fusionnée avec celle-ci, sinon alors c'est une vraie variante. err=errF représente le modèle d'erreur utilisé précédemment. 
 ```
 
-Le nombre de lecture varie largement selon les échantillons qui peut etre expliquer par la diversité des sédiments et les conditions environnementales.
-Dans les échantillons on retrouvre beaucoup de lectures similaire avec des sequences unique qui varient elle aussi selon les lectures et les échantillons. Par exemple echantillons 42 presente 145 079 lectures avec 41 082 séquences uniques.
+Le nombre de lectures varie largement selon les échantillons ce qui peut etre expliqué par la diversité des sédiments et les conditions environnementales.
+Dans les échantillons on retrouve beaucoup de lectures similaires avec des séquences uniques qui varient elles aussi selon les lectures et l'échantillons. Par exemple echantillons 42 présente 145 079 lectures avec 41 082 séquences uniques.
 
 ```{r}
-dadaRs <- dada(filtRs, err=errR, multithread=TRUE) # dada2 pour les reverse comme pour les forward
+# Ces étapes de débruitage effectuées par DADA2 pour des lectures reverse avec leur modèle d'erreur, correction des erreurs de séquencage pour trouver les vraies séquences ASV
+dadaRs <- dada(filtRs, err=errR, multithread=TRUE) # DADA2 pour les reverse comme pour les forward
 ```
 
-Le nombre de lectures varie selon les échantillons s'expliquant par la diversité des sédiments et les conditions environnementales. On retrouve quelque lectures identiques et le nombre de séquences uniques varient. Par exemple l'échantillons 37 present 130 634 lectures contenant 17 718 sequences uniques. 
-( je comprend pas pourquoi chiffre diff) 
+Le nombre de lectures varie selon les échantillons s'expliquant par la diversité des sédiments et les conditions environnementales. On retrouve quelques lectures identiques et le nombre de séquences uniques varie. Par exemple l'échantillon 37 présente 130 634 lectures contenant 17 718 séquences uniques. Aucune différence entre le nombre de reverse et de forward n'est observée alors le système de débruitage a fonctionner correctement. Cela est impératif pour obtenir les séquences complètes.  
+
 
 ```{r}
+# Cette séquence permet d'obtenir le résumé du débruitage de l'échantillon 1 avec le nombre d'ASV retrouvé à partir des séquences uniques.
 dadaFs[[1]]
 ```
 
-Pour échantillon 1 le logiciel DADA2 a identifier donc 875 séquences a partir des 44 553 séquences uniques. Donc le reste donc des seéquences unique qui sont corriger par dada2 qui etait surment des erreurs de séquencages. 
+Pour l'échantillon 1 le logiciel DADA2 a identifié donc 875 ASV à partir des 44 553 séquences uniques. Le reste donc des séquences uniques sont corrigées par DADA2 qui étaient surement des erreurs de séquencages. 
 
 ```{r}
+# Étapes de fusion entre les lectures forward et reverse qui ont été débruitées la séquence obtenue doit faire avec le recollement 400 paires de bases. 
 mergers <- mergePairs(dadaFs, filtFs, dadaRs, filtRs, verbose=TRUE)
-# Inspect the merger data.frame from the first sample
+# Cette ligne permet d'afficher des premières séquences fusionnées uniquement de l'échantillons 1 notamment en affichant l'abondance, la longueur de chevauchement ainsi que le nombre de différences. 
 head(mergers[[1]])
 ```
-Grace a la fonction mergePairs les lectures des forward et des reverses ont été collées. Toute les premiere séquences de l'échantillons 1 se chevauche bien sur 36 bases et sont identiques avec 0 nmismatch. 
+Grace a la fonction mergePairs les lectures des forward et des reverse ont été fusionnées. Les premières séquences de l'échantillon 1 démontrent que le chevauchement est effectué sur 36 bases et sont identiques avec 0 nmismatch. Les données obtenues permettent de confirmer la bonne fusion des séquences. 
 
 
 ```{r}
+# Ici la construction d'un tableau des ASV est réalisée, une ligne par échantillon et une colonne par séquence fusionnée
 seqtab <- makeSequenceTable(mergers)
+# Dimensions du tableau avec le nombre échantillons et le nombre ASV 
 dim(seqtab)
 ```
 
-La fonction makeSequenceTable permet de réaliser un tableau des séquences, il contient 47 échantillons avec 125 277 variant de séquences différents. Ce nombre est imporatant pouvant etre expliquer par une grande diversité des microorganismes ou par des chimeres. 
+La fonction makeSequenceTable permet de réaliser un tableau des séquences, il contient 47 échantillons avec 125 277 variants de ASV différentes. Ce nombre est important pouvant etre expliqué par une grande diversité des micro-organismes ou par des chimères. 
+
 ```{r}
-# Inspect distribution of sequence lengths
+# Distribution des longueurs des séquences en paires de bases.
 table(nchar(getSequences(seqtab)))
 ```
 
-Cet tableau permet obtenir la distribution des longueurs des séquences, de 250 a 438 bases. Il y a une plus grandes distribution de 406-414 bases correspondant bien a la taille de la régions V4-V5 de ARN 16S. Les seéquences plus courtes pourrait provenir d'artefacte et pourront etre éliminer. 
+Ce tableau permet d'obtenir la distribution des longueurs des séquences, de 250 à 438 bases, ce qui est attendu dans la région V4-V5. Il y a une plus forte concentration de 406-414 bases correspondant bien à la taille de la région V4-V5 de l'ARN 16S. Les séquences plus courtes pourraient provenir d'artéfacts.
 
 ```{r}
 seqtab.nochim <- removeBimeraDenovo(seqtab, method="consensus", multithread=TRUE, verbose=TRUE)
 dim(seqtab.nochim)
 ```
 
-La fonction removeBimeraDenovo permet de retirer les chimeres, ce sont des séquences artificielle pouvant etre former par erreur durant la PCR avec deux séquences différentes. Grace a cette fonction il est obtenu 23 850 variant de séquences comparer a 100 567 avant traitement. 
+La fonction removeBimeraDenovo permet de retirer les chimères, ce sont des séquences artificielles pouvant etre formées par erreur durant la PCR avec deux séquences différentes. Grace à cette fonction on obtient 23 850 variants d'ASV comparés à 100 567 avant traitement. 
 
 ```{r}
 sum(seqtab.nochim)/sum(seqtab)
 ```
 
-Apres le retrait des chimeres, 72,5% des lectures sont conservées, soit 27,5 % etait des chimeres. Lors de la PCR 30 cycles on été réaliser cela peu potentiellement favoriser leurs formation. 
+Après le retrait des chimères, 72,5% des lectures sont conservées, soit 27,5 % étaient des chimères. Lors de la PCR 30 cycles ont été réalisés cela peut potentiellement favoriser leur formation. 
 
 ```{r}
 getN <- function(x) sum(getUniques(x))
 track <- cbind(out, sapply(dadaFs, getN), sapply(dadaRs, getN), sapply(mergers, getN), rowSums(seqtab.nochim))
-# If processing a single sample, remove the sapply calls: e.g. replace sapply(dadaFs, getN) with getN(dadaFs)
+
 colnames(track) <- c("input", "filtered", "denoisedF", "denoisedR", "merged", "nonchim")
 rownames(track) <- sample.names
 head(track)
 ```
 
-Ce tableau permet de faire un suivie sue le nombre de lectures conserver a chaque étapes du pipeline pour les 6 premiers échantillons. Par exemple pour échatillons 1 70 525 sur 352 170. La plus grosse perte provient de du filtrage alors que le débruitage quand a lui ne retire presque rien. 
+Ce tableau permet de faire un suivi sur le nombre de lectures conservées à chaque étape du pipeline pour les 6 premiers échantillons. Par exemple pour l'échantillon 1 70525 sur 352 170. La plus grosse perte provient du filtrage alors que le débruitage quand à lui ne retire presque rien. 
 
-Le retrait des chimeres cause une perte importante aussi, avec le retrait des lectures fusionnées ont été éliminées. Les chimeres sont des séquences artificielle former penadant la PCR. 
+Le retrait des chimères cause une perte importante aussi, avec ce retrait des lectures fusionnées ont été éliminées. Les chimères sont des séquences artificielles formées pendant la PCR. 
 
 
-Une fois les chiemeres retirer, il ets important de chercher a determiner quels micro-organisme est assigner au séquences (ASV). Pour ceci, chaque séquences sont comparer a une base de données de référence, SILVA, qui contient des séquences ARN 16S des archées et bactéries, dont les nom sont connue. Chaque ASV recoit ainsi une classsification. Cette étapes est nécessaire adin de décrir quels groupes de microorganisme sont présents dans les sédiments du bassin Guaymas.
+Une fois les chiemères retirées, il est important de chercher a déterminer quel micro-organisme est assigné aux séquences (ASV). Pour ceci, chaque séquence est comparée à une base de données de référence, SILVA, qui contient des séquences ARN 16S des archées et bactéries, dont les noms sont connus. Chaque ASV recoit ainsi une classification. Cette étape est nécessaire afin de décrire quels groupes de micro-organisme sont présents dans les sédiments du bassin de Guaymas.
 
 ```{r}
 taxa <- assignTaxonomy(seqtab.nochim, "~/ADM_dada2/silva_nr99_v138.2_toGenus_trainset.fa.gz", multithread=TRUE, tryRC=TRUE)
 ```
 
-Les ASV sont classées avec la fonction assignTaxonomy de DADA2 grace a la base référence SILVA.
+Les ASV sont classées avec la fonction assignTaxonomy de DADA2 grace à la base de référence SILVA. Cela permet de mettre une assignation taxonomique sur nos séquences. 
+
+La classification obtenue s'arrete au genre, l'objectif est de déterminer l'espèce. La fonction addSpecies ajoute les espèces de la base de référence. Malheureusement cette commande ne fonctionne pas alors uniquement le genre sera renseigné. 
+
 
 ```{r}
-taxa <- addSpecies(taxa, "~/ADM_dada2/silva_v138.2_assignSpecies.fa.gz")
-```
-
-La classification obtenue s'arrete au genre, objectif est de determiner l'especes. La fonction addSpecies ajoute les especes de la base de référence. 
-```{r}
-taxa.print <- taxa # Removing sequence rownames for display only
+taxa.print <- taxa 
 rownames(taxa.print) <- NULL
 head(taxa.print)
 ```
-Les premieres ASV appartiennent toutes au bactéries 
+Les premières ASV appartiennent toutes aux bactéries.On retrouve en majorité des phylums Atribacterota et Thermodesulfobacteriota. La classe est retrouvée JS1 et Dissulfuribacteria, l'ordre est peu renseigné à cause de la ligne de code. Enfin le genre est peu renseigné aussi mais on retrouve SEEP-SRB2.
+
 ```{r}
 rownames(seqtab.nochim)
 ```
@@ -187,107 +210,120 @@ theme_set(theme_bw())
 ```
 
 ```{r}
-
+#lecture de SRA reliant chaque numéro SRR avec le nom  des échantillons.
 meta <- read.csv("~/ADM_dada2/SraRunTable (3).csv", check.names = FALSE)
 names(meta)
-nom <- meta[["Sample Name"]][match(rownames(seqtab.nochim), meta$Run)]
-head(nom)   # doit afficher "ArcGB5_16" "ArcGB5_15" ...
+nom <- meta[["Sample Name"]][match(rownames(seqtab.nochim), meta$Run)] # Pour que chaque échantillon de seqtab.nochim soit nommé par son SRR. Nom retrouvé dans la colonne grace à Run
+head(nom)   # Verifier les noms des échantillons et des lignes 
 ```
 
 
+La table de SRA contient environ 35 colonnes de métadonnées. Les colonnes Run et Sample Name associent chaque numéro de SRR avec le nom des échantillons. On retrouve les premiers noms obtenus et indiquent le domaine, la carotte et la profondeur. 
+
 ```{r}
+
+meta <- read.csv("~/ADM_dada2/SraRunTable (3).csv", check.names = FALSE)
+nom <- meta[["Sample Name"]][match(rownames(seqtab.nochim), meta$Run)] 
+nom <- trimws(nom)
+head(nom)    # Vérification des noms        
+sum(is.na(nom))    # Nombres échantillons sans nom
+```
+Cette ligne de code permet de vérifier si l'assignation a bien fonctionné et que chaque échantillons ont bien leur nom. Si la valeur est bien de 0 alors cela a bien fonctionné. 
+
+
+```{r}
+
+samples.out <- rownames(seqtab.nochim) # nom échantillons
+
+# Tableau des métadonnées grace à extraction des noms des échantillons le domaine, la carotte et la profondeur. Ici cela verifie le domaine pour les archées et les bactéries. 
 samdf <- data.frame(
   Domain = ifelse(grepl("^Arc", nom), "Archaea", "Bacteria"),
-  Core   = paste0("4573-", sub("^(Arc|Bac)GB([0-9]+)_([0-9]+)$", "\\2", nom)),
-  Depth  = as.integer(sub("^(Arc|Bac)GB([0-9]+)_([0-9]+)$", "\\3", nom))
+  Core   = paste0("4573-", sub("^(Arc|Bac)GB([0-9]+)_([0-9]+)$", "\\2", nom)),# core permet de mettre les numéros de carottes
+  Depth  = as.integer(sub("^(Arc|Bac)GB([0-9]+)_([0-9]+)$", "\\3", nom)) # Ici cest la profondeur qui est renseigner 
 )
-samdf$Temperature <- "Temperate"
-samdf$Temperature[samdf$Core == "4573-13" & samdf$Depth > 9] <- "Moderately hot"
+# Cette ligne permet de séparer les températures selon l'article et la zone de prélevement grace à la ligne de code précédente. Les températures sont déterminées grace à des capteurs thermiques et un suivi dans le temps.
+
+samdf$Temperature <- "Temperate" 
+samdf$Temperature[samdf$Core == "4573-13" & samdf$Depth > 9] <- "Moderately hot" 
 samdf$Temperature[samdf$Core %in% c("4573-19", "4573-16")] <- "Extremely hot"
 rownames(samdf) <- samples.out
-samdf
+
+# Nombres échantillons par domaines, carottes et par température 
+table(samdf$Domain)
+table(samdf$Core, samdf$Temperature)                    
 ```
 
+Le tableau des métadonnées compte donc 47 échantillons avec donc 27 archées et 20 bactéries. Chez échantillons 16 Extremement chaud 4 échantillons sont retrouver et 0 pour moderement chaud et temperer. Pour le la zone 13, 9 échantillons ont été retrouvés chez les modérément chaud et et tempéré 6. Pour la zone 19 seule 3 échantillons ont été retrouvés chez les extremenents chauds. Enfin, la zone de prélevement 5 elle présente 25 échantillons. 
 
 ```{r}
-all(rownames(samdf) == rownames(seqtab.nochim))   # doit afficher TRUE
+# Transfert vers phyloseq : on regroupe la table des ASV, les métadonnées (carotte, profondeur, température) et la taxonomie dans un seul objet.
+library(phyloseq); packageVersion("phyloseq")
+library(Biostrings); packageVersion("Biostrings")
+library(ggplot2); packageVersion("ggplot2")
+theme_set(theme_bw())
 
 ps <- phyloseq(otu_table(seqtab.nochim, taxa_are_rows=FALSE),
                sample_data(samdf),
                tax_table(taxa))
 
-ps_arch <- subset_samples(ps, Domain == "Archaea")
-ps_arch <- subset_taxa(ps_arch, Kingdom == "Archaea")
-
-ps_bact <- subset_samples(ps, Domain == "Bacteria")
-ps_bact <- subset_taxa(ps_bact, Kingdom == "Bacteria")
+# Les séquences sont stockées, 
+dna <- Biostrings::DNAStringSet(taxa_names(ps))
+names(dna) <- taxa_names(ps)
+ps <- merge_phyloseq(ps, dna)
+taxa_names(ps) <- paste0("ASV", seq(ntaxa(ps)))
+ps
 ```
+
+L'objet phyloseq regroupe la table des ASV, des métadonnées et de la taxonomie. Il y a donc 24 772 ASV et 47 échantillons.  
+
+
+
+Conclusion : 
+
 
 ```{r}
-bact_runs <- rownames(samdf)[samdf$Domain == "Bacteria"]
-top_b <- names(sort(colSums(seqtab.nochim[bact_runs, ]), decreasing=TRUE))[1:200]
+# alphadiversité avec indice de Shannon et de Simpson pour les Archées
+plot_richness(subset_samples(ps, Domain == "Archaea"), x="Depth", measures=c("Shannon", "Simpson"), color="Temperature")
 
-t2 <- assignTaxonomy(top_b, "~/ADM_dada2/silva_nr99_v138.2_toGenus_trainset.fa.gz", multithread=TRUE, tryRC=TRUE)
-table(t2[, "Kingdom"], useNA="ifany")
+# Alphadiversité pour les Bactéries 
+plot_richness(subset_samples(ps, Domain == "Bacteria"), x="Depth", measures=c("Shannon", "Simpson"), color="Temperature")
+```
+Pour les archées, indice de Shannon varie de 2,8 a 6 selon les échantillons et ppur indice de Simpson de 0,875 a 0,98. La diversité est tres variables selon les températures et les sédiments notament les temperer. Les valeurs les plus elevers se trouve dans les sédiments de profondeur entre 0 et 10 cm. Les moderement chaud a plus de 20 cm on une diversité faibles. Les échantillons extrement chaud se repartisse en 2 groupe avec une diversité elever et une autre faible. 
+
+Cette dispersion refelete effet de la température dans les lignées thermophiles augmentent en profondeur. les sédiments chaud seule certaine lignée pourrait croitrent ce qui pourrait faire baisser la diversité indiquer grace a indice de Shannon. La diversité élevés de certaine échantillons extrement chaud pourrait venir de melange hydrothermal. 
+
+
+
+```{r}
+ps.arc <- subset_samples(ps.prop, Domain == "Archaea")
+ord.arc <- ordinate(ps.arc, method="NMDS", distance="bray")
+plot_ordination(ps.arc, ord.arc, color="Temperature", title="Bray NMDS - Archaea")
 ```
 
 
 ```{r}
-plot_richness(ps_arch, x="Depth", measures=c("Shannon", "Simpson"), color="Temperature") +
-  ggtitle("Archaea")
-
+ps.bac <- subset_samples(ps.prop, Domain == "Bacteria")
+ord.bac <- ordinate(ps.bac, method="NMDS", distance="bray")
+plot_ordination(ps.bac, ord.bac, color="Temperature", title="Bray NMDS - Bacteria")
 ```
+
 
 ```{r}
-plot_richness(ps_bact, x="Depth", measures=c("Shannon", "Simpson"), color="Temperature") +
-  ggtitle("Bacteria")
+ps.arc.raw <- subset_samples(ps, Domain == "Archaea")
+top20.arc <- names(sort(taxa_sums(ps.arc.raw), decreasing=TRUE))[1:20]
+ps.top20.arc <- transform_sample_counts(ps.arc.raw, function(OTU) OTU/sum(OTU))
+ps.top20.arc <- prune_taxa(top20.arc, ps.top20.arc)
+plot_bar(ps.top20.arc, x="Depth", fill="Class") + facet_wrap(~Temperature, scales="free_x")
 ```
+
 
 ```{r}
-ps.prop.arch <- transform_sample_counts(ps_arch, function(otu) otu/sum(otu))
-ord.nmds.arch <- ordinate(ps.prop.arch, method="NMDS", distance="bray")
-plot_ordination(ps.prop.arch, ord.nmds.arch, color="Temperature", shape="Core", title="Archaea - Bray NMDS")
+ps.bac.raw <- subset_samples(ps, Domain == "Bacteria")
+top20.bac <- names(sort(taxa_sums(ps.bac.raw), decreasing=TRUE))[1:20]
+ps.top20.bac <- transform_sample_counts(ps.bac.raw, function(OTU) OTU/sum(OTU))
+ps.top20.bac <- prune_taxa(top20.bac, ps.top20.bac)
+plot_bar(ps.top20.bac, x="Depth", fill="Class") + facet_wrap(~Temperature, scales="free_x")
 ```
-
-```{r}
-ps.prop.bact <- transform_sample_counts(ps_bact, function(otu) otu/sum(otu))
-ord.nmds.bact <- ordinate(ps.prop.bact, method="NMDS", distance="bray")
-plot_ordination(ps.prop.bact, ord.nmds.bact, color="Temperature", shape="Core", title="Bacteria - Bray NMDS")
-```
-```{r}
-# Archées
-top20.arch <- names(sort(taxa_sums(ps_arch), decreasing=TRUE))[1:20]
-ps.top20.arch <- transform_sample_counts(ps_arch, function(OTU) OTU/sum(OTU))
-ps.top20.arch <- prune_taxa(top20.arch, ps.top20.arch)
-plot_bar(ps.top20.arch, x="Depth", fill="Family") +
-  facet_wrap(~Temperature, scales="free_x") + ggtitle("Archaea")
-```
-```{r}
-table(tax_table(ps)[, "Kingdom"], useNA = "ifany")
-ntaxa(ps_bact)
-```
-
-```{r}
-top20.bact <- names(sort(taxa_sums(ps_bact), decreasing=TRUE))[1:20]
-ps.top20.bact <- transform_sample_counts(ps_bact, function(OTU) OTU/sum(OTU))
-ps.top20.bact <- prune_taxa(top20.bact, ps.top20.bact)
-plot_bar(ps.top20.bact, x="Depth", fill="Class") +
-  facet_wrap(~Temperature, scales="free_x") + ggtitle("Bacteria")
-```
-
-```{r}
-plot_bar(ps.top20.arch, x = "Depth", fill = "Family") +
-  geom_bar(aes(color = Family, fill = Family), stat = "identity", position = "stack") +
-  facet_wrap(~Temperature, scales = "free_x") +
-  ggtitle("Archaea") +
-  ylab("Abondance relative")
-```
-
-
-
-
-
-
 
 
 
