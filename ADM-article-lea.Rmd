@@ -15,7 +15,7 @@ Cette méthode permet de vérifier si nos résultats correspondent aux groupes d
 
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, cache = TRUE, cache.lazy = FALSE)
+knitr::opts_chunk$set(echo = TRUE, cache = TRUE)
 
 ```
 
@@ -187,7 +187,8 @@ taxa.print <- taxa
 rownames(taxa.print) <- NULL
 head(taxa.print)
 ```
-Les premières ASV appartiennent toutes aux bactéries.On retrouve en majorité des phylums Atribacterota et Thermodesulfobacteriota. La classe est retrouvée JS1 et Dissulfuribacteria, l'ordre est peu renseigné à cause de la ligne de code. Enfin le genre est peu renseigné aussi mais on retrouve SEEP-SRB2.
+Les premières ASV appartiennent toutes aux bactéries.On retrouve en majorité des phylums Atribacterota et Thermodesulfobacteriota. La classe est retrouvée JS1 et Dissulfuribacteria, l'ordre est peu renseigné à cause de la ligne de code. Enfin le genre est peu renseigné aussi mais on r
+etrouve SEEP-SRB2.
 
 ```{r}
 rownames(seqtab.nochim)
